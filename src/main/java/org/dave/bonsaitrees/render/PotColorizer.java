@@ -21,17 +21,17 @@ public class PotColorizer {
     @SubscribeEvent
     public static void init(ColorHandlerEvent.Block event) {
         final IBlockColor potColorHandler = (state, blockAccess, pos, tintIndex) -> {
-            TileEntity te = Minecraft.getMinecraft().world.getTileEntity(pos);
-            if(te == null || !(te instanceof TileBonsaiPot)) {
+            if(blockAccess == null || pos == null) {
                 return PotColorizer.DEFAULT_COLOR.getColorValue();
             }
-
+            TileEntity te = blockAccess.getTileEntity(pos);
+            if(!(te instanceof TileBonsaiPot)) {
+                return PotColorizer.DEFAULT_COLOR.getColorValue();
+            }
             TileBonsaiPot bonsaiPot = (TileBonsaiPot)te;
             return bonsaiPot.getColor().getColorValue();
         };
-
         event.getBlockColors().registerBlockColorHandler(potColorHandler, Blockss.bonsaiPot);
-
     }
 
     @SideOnly(Side.CLIENT)

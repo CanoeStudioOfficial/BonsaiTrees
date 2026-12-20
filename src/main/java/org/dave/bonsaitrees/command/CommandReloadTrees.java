@@ -28,6 +28,7 @@ public class CommandReloadTrees extends CommandBaseExt {
         BonsaiTrees.instance.soilRegistry.clear();
 
         IntegrationRegistry.registerTreeIntegrations();
+        IntegrationRegistry.registerSoilIntegrations();
         TreeShapeRegistry.init();
 
         // We can not call this here as this call can only exist on the client, so send a message to all clients

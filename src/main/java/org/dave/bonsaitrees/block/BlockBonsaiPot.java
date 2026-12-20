@@ -27,6 +27,7 @@ import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.IBlockAccess;
@@ -224,8 +225,8 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
             return true;
         }
 
-        String regName = stack.getItem().getRegistryName().toString();
-        if(ConfigurationHandler.IntegrationSettings.additionalCuttingTools.contains(regName)) {
+        ResourceLocation regName = stack.getItem().getRegistryName();
+        if(regName != null && ConfigurationHandler.IntegrationSettings.additionalCuttingTools.contains(regName.toString())) {
             return true;
         }
 
@@ -234,11 +235,11 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
 
     @Override
     public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player, EnumHand hand, EnumFacing side, float hitX, float hitY, float hitZ) {
-        if (player.isSneaking()) {
+        if(player.isSneaking()) {
             return false;
         }
 
-        if (!(world.getTileEntity(pos) instanceof TileBonsaiPot)) {
+        if(!(world.getTileEntity(pos) instanceof TileBonsaiPot)) {
             return false;
         }
 
@@ -247,19 +248,20 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
             playerStack = player.getHeldItem(EnumHand.OFF_HAND);
         }
 
-        // No items in either of the hands -> no action here
+        // No items in either of the hands = no action here
         if(playerStack.isEmpty()) {
             return false;
         }
 
-        if (world.isRemote || !(player instanceof EntityPlayerMP)) {
+        // Fake players on the server keep the old no-op behavior
+        if(!world.isRemote && !(player instanceof EntityPlayerMP)) {
             return true;
         }
 
-        TileBonsaiPot pot = (TileBonsaiPot) world.getTileEntity(pos);
+        TileBonsaiPot pot = (TileBonsaiPot)world.getTileEntity(pos);
 
         // Check for bonemeal first. Allow using bonemeal when clicked on the soil part of the block.
-        // Otherwise, when clicked on the bonsai pot itself, tint the block accordingly.
+        // Otherwise, when clicked on the bonsai pot itself, tint the block
         float epsilon = 0.01f;
         if(Math.abs(hitY - 0.19f) < epsilon && hitX >= 0.13 && hitX <= 0.87 && hitZ >= 0.13 && hitZ <= 0.87) {
             if(playerStack.getItem() == Items.DYE && playerStack.getMetadata() == 15) {
@@ -273,11 +275,13 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
                 return true;
             }
 
-            if(!world.isRemote && !player.isCreative() && !ConfigurationHandler.GeneralSettings.noDyeCost) {
-                playerStack.splitStack(1);
-            }
+            if(!world.isRemote) {
+                if(!player.isCreative() && !ConfigurationHandler.GeneralSettings.noDyeCost) {
+                    playerStack.splitStack(1);
+                }
 
-            pot.setColor(color);
+                pot.setColor(color);
+            }
             return true;
         }
 
@@ -291,12 +295,14 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
                 return false;
             }
 
-            if(player.isCreative()) {
-                ItemStack soilStack = playerStack.copy();
-                soilStack.setCount(1);
-                pot.setSoil(soilStack);
-            } else {
-                pot.setSoil(playerStack.splitStack(1));
+            if(!world.isRemote) {
+                if(player.isCreative()) {
+                    ItemStack soilStack = playerStack.copy();
+                    soilStack.setCount(1);
+                    pot.setSoil(soilStack);
+                } else {
+                    pot.setSoil(playerStack.splitStack(1));
+                }
             }
             return true;
         }
@@ -308,15 +314,20 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
                 return false;
             }
 
-
-            if(pot.isHarvestable() && playerStack.getItemDamage() + 1 < playerStack.getMaxDamage()) {
-                pot.dropLoot();
-                pot.setSapling(pot.getSapling());
-                playerStack.damageItem(1, player);
+            if(pot.isHarvestable()) {
+                if(!world.isRemote) {
+                    pot.dropLoot();
+                    pot.setSapling(pot.getSapling().copy());
+                    if(playerStack.isItemStackDamageable()) {
+                        playerStack.damageItem(1, player);
+                    }
+                }
                 return true;
             } else if(pot.getProgress() >= 20 && pot.getProgressPercent() <= 0.75f) {
-                // Not ready and still under 90%
-                pot.dropSapling();
+                // Not ready and still under 75%
+                if(!world.isRemote) {
+                    pot.dropSapling();
+                }
                 return true;
             }
 
@@ -326,7 +337,9 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
         boolean playerHasShovel = playerStack.getItem().getHarvestLevel(playerStack, "shovel", player, Blocks.DIRT.getDefaultState()) != -1;
         if(playerHasShovel) {
             if(pot.hasSapling()) {
-                player.sendStatusMessage(new TextComponentTranslation("hint.bonsaitrees.can_not_remove_soil_with_sapling"), true);
+                if(!world.isRemote) {
+                    player.sendStatusMessage(new TextComponentTranslation("hint.bonsaitrees.can_not_remove_soil_with_sapling"), true);
+                }
                 return false;
             }
 
@@ -334,7 +347,9 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
                 return false;
             }
 
-            pot.dropSoil();
+            if(!world.isRemote) {
+                pot.dropSoil();
+            }
             return true;
         }
 
@@ -342,12 +357,17 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
         boolean playerHasSapling = treeType != null;
         if(playerHasSapling) {
             if(!pot.hasSoil()) {
-                int randomSlot = world.rand.nextInt(BonsaiTrees.instance.soilRegistry.getAllSoils().size());
-                Optional<IBonsaiSoil> optionalSoil = BonsaiTrees.instance.soilRegistry.getAllSoils().stream().skip(randomSlot).findFirst();
-                if(optionalSoil.isPresent()) {
-                    player.sendStatusMessage(new TextComponentTranslation("hint.bonsaitrees.pot_has_no_soil", optionalSoil.get().getSoilStack().getDisplayName()), true);
-                } else {
-                    Logz.warn("There is no soil available. Please check the config and logs for errors!");
+                if(!world.isRemote) {
+                    int soilCount = BonsaiTrees.instance.soilRegistry.getAllSoils().size();
+                    if(soilCount > 0) {
+                        int randomSlot = world.rand.nextInt(soilCount);
+                        Optional<IBonsaiSoil> optionalSoil = BonsaiTrees.instance.soilRegistry.getAllSoils().stream().skip(randomSlot).findFirst();
+                        if(optionalSoil.isPresent()) {
+                            player.sendStatusMessage(new TextComponentTranslation("hint.bonsaitrees.pot_has_no_soil", optionalSoil.get().getSoilStack().getDisplayName()), true);
+                        }
+                    } else {
+                        Logz.warn("There is no soil available. Please check the config and logs for errors!");
+                    }
                 }
 
                 return false;
@@ -358,22 +378,23 @@ public class BlockBonsaiPot extends BaseBlockWithTile<TileBonsaiPot> implements 
             }
 
             if(!BonsaiTrees.instance.soilCompatibility.canTreeGrowOnSoil(treeType, pot.getBonsaiSoil())) {
-                player.sendStatusMessage(new TextComponentTranslation("hint.bonsaitrees.incompatible_soil"), true);
+                if(!world.isRemote) {
+                    player.sendStatusMessage(new TextComponentTranslation("hint.bonsaitrees.incompatible_soil"), true);
+                }
                 return false;
             }
 
-
-            if(player.isCreative()) {
-                ItemStack soilStack = playerStack.copy();
-                soilStack.setCount(1);
-                pot.setSapling(soilStack);
-            } else {
-                pot.setSapling(playerStack.splitStack(1));
+            if(!world.isRemote) {
+                if(player.isCreative()) {
+                    ItemStack soilStack = playerStack.copy();
+                    soilStack.setCount(1);
+                    pot.setSapling(soilStack);
+                } else {
+                    pot.setSapling(playerStack.splitStack(1));
+                }
             }
-
             return true;
         }
-
         return true;
     }
 

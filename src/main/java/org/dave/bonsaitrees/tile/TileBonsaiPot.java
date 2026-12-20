@@ -131,11 +131,20 @@ public class TileBonsaiPot extends BaseTileTicking {
             calcGrowTime = 0.0d;
             calcSoilCompatible = false;
             hasCachedData = false;
-        } else {
-            calcGrowTime = BonsaiTrees.instance.typeRegistry.getFinalGrowTime(getTreeType(), getBonsaiSoil());
-            calcSoilCompatible = BonsaiTrees.instance.soilCompatibility.canTreeGrowOnSoil(getTreeType(), getBonsaiSoil());
-            hasCachedData = true;
+            return;
         }
+
+        IBonsaiSoil soil = getBonsaiSoil();
+        if(soil == null) {
+            calcGrowTime = BonsaiTrees.instance.typeRegistry.getBaseGrowTime(getTreeType());
+            calcSoilCompatible = false;
+            hasCachedData = true;
+            return;
+        }
+
+        calcGrowTime = BonsaiTrees.instance.typeRegistry.getFinalGrowTime(getTreeType(), soil);
+        calcSoilCompatible = BonsaiTrees.instance.soilCompatibility.canTreeGrowOnSoil(getTreeType(), soil);
+        hasCachedData = true;
     }
 
     public void boostProgress() {
@@ -186,24 +195,27 @@ public class TileBonsaiPot extends BaseTileTicking {
     public List<ItemStack> getRandomizedDrops() {
         List<ItemStack> result = new ArrayList<>();
 
+        IBonsaiSoil soil = getBonsaiSoil();
+        float soilModifier = soil == null ? 1.0f : SoilStatsModificationsRegistry.getModifiedDropChanceModifier(soil);
+
         List<TreeTypeDrop> drops = TreeDropModificationsRegistry.getModifiedDropList(treeType);
         for(TreeTypeDrop drop : drops) {
             int tries = drop.stack.getCount();
 
-            float dropChance = drop.chance * SoilStatsModificationsRegistry.getModifiedDropChanceModifier(this.getBonsaiSoil());
+            float dropChance = drop.chance * soilModifier;
             int count = 0;
-            for (int tryNum = 0; tryNum < tries; tryNum++) {
-                if (world.rand.nextFloat() >= dropChance) {
+            for(int tryNum = 0; tryNum < tries; tryNum++) {
+                if(world.rand.nextFloat() >= dropChance) {
                     continue;
                 }
                 count++;
             }
 
-            if (count == 0) {
+            if(count == 0) {
                 continue;
             }
 
-            if (count > drop.stack.getMaxStackSize()) {
+            if(count > drop.stack.getMaxStackSize()) {
                 count = drop.stack.getMaxStackSize();
             }
 
@@ -356,6 +368,10 @@ public class TileBonsaiPot extends BaseTileTicking {
     }
 
     private void updateProgress() {
+        if(world.isRemote) {
+            return;
+        }
+
         if(!hasSoil() || !hasSapling()) {
             progress = 0;
             return;
@@ -469,9 +485,17 @@ public class TileBonsaiPot extends BaseTileTicking {
         updateHoppingExport();
         updateProgress();
         checkProgress();
+
+        if(!world.isRemote && hasSapling() && world.getTotalWorldTime() % 40 == 0) {
+            IBlockState state = world.getBlockState(pos);
+            world.notifyBlockUpdate(pos, state, state, 3);
+        }
     }
 
     public double getProgressPercent() {
+        if(calcGrowTime <= 0.0d) {
+            return 0.0d;
+        }
         return getProgress() / calcGrowTime;
     }
 
@@ -509,16 +533,18 @@ public class TileBonsaiPot extends BaseTileTicking {
 
     @Override
     public boolean hasCapability(Capability<?> capability, EnumFacing facing) {
-        return capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY && facing == EnumFacing.DOWN;
+        if(capability != CapabilityItemHandler.ITEM_HANDLER_CAPABILITY || facing != EnumFacing.DOWN) {
+            return false;
+        }
+        return world != null && isHoppingPot();
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public <T> T getCapability(Capability<T> capability, EnumFacing facing) {
-        if(capability == CapabilityItemHandler.ITEM_HANDLER_CAPABILITY && facing == EnumFacing.DOWN) {
-            return (T) hoppingItemBuffer;
+        if(hasCapability(capability, facing)) {
+            return (T)hoppingItemBuffer;
         }
-
         return null;
     }
 }

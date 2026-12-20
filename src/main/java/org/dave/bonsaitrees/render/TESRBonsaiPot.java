@@ -161,7 +161,8 @@ public class TESRBonsaiPot extends TileEntitySpecialRenderer<TileBonsaiPot> {
             float maxSize = ConfigurationHandler.ClientSettings.maxTreeScale;
             GlStateManager.scale(maxSize, maxSize, maxSize);
 
-            double progress = te.getProgress() / (double)BonsaiTrees.instance.typeRegistry.getFinalGrowTime(te.getTreeType(), te.getBonsaiSoil());
+            double growTime = BonsaiTrees.instance.typeRegistry.getFinalGrowTime(te.getTreeType(), te.getBonsaiSoil());
+            double progress = growTime <= 0.0d ? 1.0d : te.getProgress() / growTime;
             GlStateManager.scale(progress, progress, progress);
 
             GlStateManager.translate(-rotateOffsetX, -rotateOffsetY, -rotateOffsetZ);
