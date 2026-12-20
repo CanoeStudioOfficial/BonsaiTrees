@@ -9,6 +9,8 @@ import org.dave.bonsaitrees.utility.Logz;
 import org.dave.bonsaitrees.utility.ResourceLoader;
 import org.dave.bonsaitrees.utility.SerializationHelper;
 
+import com.google.gson.JsonParseException;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.*;
@@ -89,14 +91,22 @@ public class TreeShapeRegistry {
         ResourceLoader loader = new ResourceLoader(ConfigurationHandler.treeShapesDir, "assets/bonsaitrees/config/shapes.d/");
         for(Map.Entry<String, InputStream> entry : loader.getResources().entrySet()) {
             String filename = entry.getKey();
-            InputStream is = entry.getValue();
 
-            if (!filename.endsWith(".json")) {
+            if(!filename.endsWith(".json")) {
+                closeQuietly(entry.getValue());
                 continue;
             }
 
-            Logz.debug(" > Loading tree shape from file: '%s'", filename);
-            TreeShape shape = SerializationHelper.GSON.fromJson(new JsonReader(new InputStreamReader(is)), TreeShape.class);
+            Logz.debug("  > Loading tree shape from file: '%s'", filename);
+            TreeShape shape;
+            try(InputStream is = entry.getValue();
+                JsonReader reader = new JsonReader(new InputStreamReader(is))) {
+                shape = SerializationHelper.GSON.fromJson(reader, TreeShape.class);
+            } catch(JsonParseException | IOException e) {
+                Logz.warn("Could not load shape from file '%s': %s", filename, e.getLocalizedMessage());
+                continue;
+            }
+
             if(shape == null) {
                 Logz.warn("Could not load shape from file: '%s'", filename);
                 continue;
@@ -107,7 +117,7 @@ public class TreeShapeRegistry {
                 continue;
             }
 
-            String shortenedFilename = filename.substring(0, filename.length()-4);
+            String shortenedFilename = filename.substring(0, filename.length() - 4);
             shape.setFileName(shortenedFilename);
 
             treeShapesByFilename.put(shortenedFilename, shape);
@@ -122,5 +132,14 @@ public class TreeShapeRegistry {
         } else {
             Logz.info("Loaded %d tree shapes.", treeShapesByFilename.size());
         }
+    }
+
+    private static void closeQuietly(InputStream is) {
+        if(is == null) {
+            return;
+        }
+        try {
+            is.close();
+        } catch(IOException ignored) {}
     }
 }

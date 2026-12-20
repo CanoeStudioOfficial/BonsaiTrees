@@ -27,10 +27,16 @@ public class SoilStatsModificationsRegistry {
     }
 
     public static float getModifiedGrowTimeModifier(IBonsaiSoil soil) {
+        if(soil == null) {
+            return 1.0f;
+        }
         return maybeReplaceModifiers(soil.getModifierGrowTime(), EnumSoilStat.GROW_TIME, soil.getName());
     }
 
     public static float getModifiedDropChanceModifier(IBonsaiSoil soil) {
+        if(soil == null) {
+            return 1.0f;
+        }
         return maybeReplaceModifiers(soil.getModifierDropChance(), EnumSoilStat.DROP_CHANCE, soil.getName());
     }
 }
